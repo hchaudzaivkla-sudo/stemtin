@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>STEM INFORMATICS - DATA CORE v2</title>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&display=swap" rel="stylesheet">
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/control_utils/control_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+    <style>
+        /* --- THEME: MATRIX / CYBERPUNK --- */
+        :root {
+            --term-green: #00ff41; /* Xanh Matrix */
+            --cyber-blue: #00f3ff; /* Xanh Cyber */
+            --dark-bg: #000500;
+            --glass-bg: rgba(0, 20, 0, 0.85);
+        }
+        body { margin: 0; overflow: hidden; background-color: var(--dark-bg); font-family: 'Share Tech Mono', monospace; }
+        
+        #canvas-container { 
+            width: 100%; height: 100vh; display: block; 
+            /* Hiệu ứng lưới Grid nền */
+            background: 
+                linear-gradient(rgba(0, 10, 0, 0.9), rgba(0, 0, 0, 1)),
+                repeating-linear-gradient(0deg, transparent 0, transparent 1px, rgba(0, 255, 65, 0.03) 1px, rgba(0, 255, 65, 0.03) 2px),
+                repeating-linear-gradient(90deg, transparent 0, transparent 1px, rgba(0, 255, 65, 0.03) 1px, rgba(0, 255, 65, 0.03) 2px);
+            background-size: 100% 100%, 40px 40px, 40px 40px;
+        }
+        
+        /* Header Status Bar - Phong cách Terminal */
+        #header-bar {
+            position: absolute; top: 0; left: 0; width: 100%;
+            padding: 10px 0;
+            background: linear-gradient(to bottom, rgba(0,50,0,0.8), rgba(0,0,0,0));
+            text-align: center;
+            border-bottom: 1px solid var(--term-green);
+            z-index: 10;
+        }
+
+        .main-status {
+            font-size: 28px; font-weight: 700; color: var(--term-green);
+            text-transform: uppercase; letter-spacing: 4px;
+            text-shadow: 0 0 10px var(--term-green);
+        }
+        .sub-status { font-size: 12px; color: var(--cyber-blue); letter-spacing: 2px; margin-top: 5px;}
+        .sub-status::before { content: "[ "; } .sub-status::after { content: " ]"; }
+
+        /* Footer Controls */
+        #ui-layer {
+            position: absolute; bottom: 30px; width: 100%;
+            display: flex; flex-direction: column; align-items: center;
+            pointer-events: none; z-index: 100;
+        }
+        
+        .guide-panel {
+            background: var(--glass-bg);
+            border: 1px solid var(--term-green);
+            box-shadow: 0 0 15px rgba(0, 255, 65, 0.1);
+            color: #ccffcc; font-size: 14px;
+            padding: 15px 40px; 
+            margin-bottom: 25px;
+            display: flex; gap: 40px;
+            clip-path: polygon(10% 0, 100% 0, 100% 80%, 90% 100%, 0 100%, 0 20%);
+        }
+        
+        .guide-item b { color: var(--cyber-blue); }
+
+        /* Nút bấm Hacker */
+        .cyber-button {
+            pointer-events: auto; cursor: pointer;
+            background: rgba(0, 20, 0, 0.9);
+            border: 2px solid var(--term-green);
+            color: var(--term-green);
+            padding: 15px 50px;
+            font-family: 'Share Tech Mono', monospace; font-size: 18px; letter-spacing: 2px;
+            box-shadow: 0 0 10px var(--term-green), inset 0 0 20px rgba(0, 255, 65, 0.2);
+            transition: all 0.3s ease;
+            text-transform: uppercase;
+        }
+        .cyber-button:hover { 
+            background: var(--term-green); color: #000; 
+            box-shadow: 0 0 30px var(--term-green);
+        }
+        .cyber-button:disabled { border-color: #333; color: #555; background: #000; cursor: wait; box-shadow: none;}
+
+        /* Khung camera Tech */
+        #camera-frame-container {
+            position: absolute; top: 80px; right: 20px;
+            padding: 2px;
+            background: #000;
+            border: 1px solid var(--term-green);
+        }
+        #camera-frame-container::before {
+            content: "SCANNING..."; position: absolute; top: -15px; left: 0;
+            font-size: 10px; color: var(--term-green);
+        }
+        #camera-preview {
+            width: 160px; height: 120px;
+            transform: scaleX(-1); opacity: 0.7; display: block;
+            filter: grayscale(100%) sepia(100%) hue-rotate(90deg) contrast(1.2); /* Camera xanh lá */
+        }
+    </style>
+</head>
+<body>
+    <div id="header-bar">
+        <div id="main-status" class="main-status">SYSTEM BOOTING...</div>
+        <div id="sub-status" class="sub-status">PROTOCOL: STEM_INFORMATICS // V3.0</div>
+    </div>
+
+    <div id="ui-layer">
+        <div class="guide-panel">
+            <div class="guide-item">🖐 <b>XÒE:</b> Ghép Dữ Liệu</div>
+            <div class="guide-item">👌 <b>CHỤM:</b> Xem Hồ Sơ</div>
+            <div class="guide-item">✊ <b>NẮM:</b> Giải Phóng Code</div>
+        </div>
+        <button id="btnStart" class="cyber-button" onclick="startSystem()" disabled>LOADING HOLOGRAM DATA...</button>
+    </div>
+
+    <div id="canvas-container"></div>
+    <div id="camera-frame-container">
+        <canvas id="camera-preview"></canvas>
+    </div>
+    <video class="input_video" style="display:none"></video>
+
+    <script>
+        // --- CẤU HÌNH MỚI: ẢNH LOGO TRUNG TÂM ---
+        // Đã thay đổi đường dẫn để trỏ đến file ảnh cục bộ
+        const MAIN_LOGO_URL = "./images/logo.png";
+
+        // --- CẤU HÌNH STEM TIN HỌC ---
+        const MUSIC_URL = ""; // Thêm link nhạc nền nếu muốn
+        // Mảng 10 Ảnh (Dùng ảnh placeholder demo, bạn thay link ảnh thật vào đây)
+        const photoFiles = [
+            'https://placehold.co/400x600/003300/00ff41?text=CODE+1',
+            'https://placehold.co/400x400/001133/00f3ff?text=JAVA',
+            'https://placehold.co/600x400/110000/ff0055?text=PYTHON',
+            'https://placehold.co/400x500/333300/ffff00?text=C++',
+            'https://placehold.co/400x400/220022/ff00ff?text=HTML',
+            'https://placehold.co/500x400/000000/ffffff?text=CSS',
+            'https://placehold.co/400x600/003300/00ff41?text=JS',
+            'https://placehold.co/400x400/001133/00f3ff?text=REACT',
+            'https://placehold.co/600x400/110000/ff0055?text=DATA',
+            'https://placehold.co/400x500/333300/ffff00?text=AI'
+        ];
+
+        const loader = new THREE.TextureLoader();
+        
+        // --- TẠO TEXTURE SỐ BINARY (0 và 1) ---
+        function createBinaryTexture(char, color) {
+            const canvas = document.createElement('canvas');
+            canvas.width = 64; canvas.height = 64;
+            const ctx = canvas.getContext('2d');
+            
+            ctx.fillStyle = color;
+            ctx.font = 'bold 50px "Courier New", monospace';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.shadowColor = color; ctx.shadowBlur = 10;
+            ctx.fillText(char, 32, 32);
+
+            // Thêm viền mờ
+            const grd = ctx.createRadialGradient(32, 32, 10, 32, 32, 32);
+            grd.addColorStop(0, 'rgba(255,255,255,0.1)');
+            grd.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = grd; ctx.fillRect(0,0,64,64);
+
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        const textures = {
+            zero: createBinaryTexture('0', '#00ff41'), // Số 0 màu Xanh lá
+            one: createBinaryTexture('1', '#00f3ff'),  // Số 1 màu Xanh dương
+            pixel: createBinaryTexture('■', '#ffffff') // Pixel trắng
+        };
+
+        // --- CẤU HÌNH KHỦNG ---
+        const CONFIG = {
+            group1Count: 20000, // Số 0
+            group2Count: 15000, // Số 1
+            group3Count: 5000,  // Pixel
+            explodeRadius: 100,  
+            photoOrbitRadius: 65, // Bán kính vòng xoay ảnh lớn hơn chứa 10 ảnh
+        };
+
+        let scene, camera, renderer;
+        let group1, group2, group3; 
+        let photoMeshes = [];     
+        let subtitleMesh;
+        
+        let state = 'TEXT'; 
+        let selectedIndex = 0;
+        let handX = 0.5;
+        let allTextPoints = []; 
+
+        function init3D() {
+            const container = document.getElementById('canvas-container');
+            scene = new THREE.Scene();
+            scene.fog = new THREE.FogExp2(0x000500, 0.002); // Sương mù đen xanh
+
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth/window.innerHeight, 0.1, 3000);
+            camera.position.z = 160; 
+
+            renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            container.appendChild(renderer.domElement);
+
+            // Phân phối hạt
+            let offset = 0;
+            // Nhóm 1: Số 0 (Xanh lá)
+            group1 = createParticleSystem('zero', CONFIG.group1Count, 2.5, allTextPoints.slice(offset, offset + CONFIG.group1Count * 3));
+            offset += CONFIG.group1Count * 3;
+            // Nhóm 2: Số 1 (Xanh dương)
+            group2 = createParticleSystem('one', CONFIG.group2Count, 2.5, allTextPoints.slice(offset, offset + CONFIG.group2Count * 3));
+            offset += CONFIG.group2Count * 3;
+            // Nhóm 3: Pixel (Trắng)
+            const remainingPoints = allTextPoints.slice(offset);
+            group3 = createParticleSystem('pixel', remainingPoints.length / 3, 2.0, remainingPoints);
+
+            createPhotos();
+            createSubtitle();
+            animate();
+        }
+
+        // --- HÀM TẠO ĐIỂM TỪ HÌNH ẢNH ---
+        function generatePointsFromImage(callback) {
+            const img = new Image();
+            // Đã xóa crossOrigin vì không cần thiết khi tải từ localhost
+            img.onload = function () {
+                const canvas = document.createElement('canvas');
+                const ctx = canvas.getContext('2d');
+                
+                // Tỷ lệ scan ảnh (giảm xuống nếu ảnh quá lớn gây lag)
+                const scaleFactor = 0.4; 
+                const imgW = img.width * scaleFactor;
+                const imgH = img.height * scaleFactor;
+                canvas.width = imgW;
+                canvas.height = imgH;
+                
+                // Vẽ ảnh lên canvas ẩn
+                ctx.drawImage(img, 0, 0, imgW, imgH);
+                
+                // Lấy dữ liệu pixel
+                const imgData = ctx.getImageData(0, 0, imgW, imgH);
+                const data = imgData.data; // Mảng chữa R, G, B, A
+
+                let validPixels = [];
+
+                // Quét qua từng pixel
+                for (let y = 0; y < imgH; y++) {
+                    for (let x = 0; x < imgW; x++) {
+                        const index = (y * imgW + x) * 4;
+                        const alpha = data[index + 3]; // Độ trong suốt
+
+                        // Nếu pixel không trong suốt (có màu)
+                        if (alpha > 128) {
+                            // Chuyển đổi tọa độ 2D ảnh sang 3D thế giới
+                            // Canh giữa ảnh: trừ đi một nửa chiều rộng/cao
+                            const pX = (x - imgW / 2) * 0.5; // Hệ số lan rộng (spread)
+                            const pY = -(y - imgH / 2) * 0.5; // Đảo ngược trục Y
+                            const pZ = (Math.random() - 0.5) * 10; // Tạo độ dày ngẫu nhiên cho logo
+
+                            validPixels.push(pX, pY, pZ);
+                        }
+                    }
+                }
+
+                if (validPixels.length === 0) {
+                    console.error("Lỗi: Ảnh logo hoàn toàn trong suốt hoặc không tải được.");
+                    alert("Lỗi: Ảnh logo hoàn toàn trong suốt hoặc không tải được. Vui lòng kiểm tra lại file ảnh.");
+                    callback(); return;
+                }
+
+                // --- Lấy mẫu ngẫu nhiên từ các pixel hợp lệ để lấp đầy số lượng hạt ---
+                const totalParticlesNeeded = CONFIG.group1Count + CONFIG.group2Count + CONFIG.group3Count;
+                allTextPoints = [];
+
+                for(let i = 0; i < totalParticlesNeeded; i++) {
+                     // Chọn ngẫu nhiên một điểm ảnh hợp lệ
+                     const randIndex = Math.floor(Math.random() * (validPixels.length / 3)) * 3;
+                     allTextPoints.push(
+                         validPixels[randIndex],
+                         validPixels[randIndex + 1],
+                         validPixels[randIndex + 2]
+                     );
+                }
+                
+                // Trộn ngẫu nhiên các điểm lại lần nữa
+                for (let i = allTextPoints.length / 3 - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [allTextPoints[i*3], allTextPoints[j*3]] = [allTextPoints[j*3], allTextPoints[i*3]];
+                    [allTextPoints[i*3+1], allTextPoints[j*3+1]] = [allTextPoints[j*3+1], allTextPoints[i*3+1]];
+                    [allTextPoints[i*3+2], allTextPoints[j*3+2]] = [allTextPoints[j*3+2], allTextPoints[i*3+2]];
+                }
+
+                callback(); // Hoàn tất xử lý ảnh
+            };
+            
+            img.onerror = function() {
+                console.error("Không thể tải ảnh logo tại: " + MAIN_LOGO_URL);
+                alert("Lỗi tải ảnh Logo. Vui lòng kiểm tra lại xem file './images/logo.png' có tồn tại không.");
+            }
+            img.src = MAIN_LOGO_URL;
+        }
+
+
+        function createParticleSystem(type, count, size, targetPositions) {
+            const pPositions = [];
+            const pExplodeTargets = [];
+            const pTextTargets = [];
+            
+            for(let i=0; i<count; i++) {
+                // Vị trí đích (tạo hình logo)
+                const tx = targetPositions[i*3] || (Math.random()*200 - 100);
+                const ty = targetPositions[i*3+1] || (Math.random()*100 - 50);
+                const tz = targetPositions[i*3+2] || 0;
+                pTextTargets.push(tx, ty, tz);
+
+                // Tạo hình cầu ngẫu nhiên cho trạng thái nổ
+                const u = Math.random(); const v = Math.random();
+                const phi = Math.acos(2 * v - 1); const lam = 2 * Math.PI * u;
+                const rad = CONFIG.explodeRadius * (0.8 + 0.5 * Math.random());
+                
+                pExplodeTargets.push(
+                    rad * Math.sin(phi) * Math.cos(lam),
+                    rad * Math.sin(phi) * Math.sin(lam),
+                    rad * Math.cos(phi) * 2 // Dãn ra trục Z tạo độ sâu
+                );
+                // Vị trí khởi đầu (cũng là vị trí khi nổ)
+                pPositions.push(pExplodeTargets[i*3], pExplodeTargets[i*3+1], pExplodeTargets[i*3+2]);
+            }
+
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.Float32BufferAttribute(pPositions, 3));
+            geo.userData = { text: pTextTargets, explode: pExplodeTargets };
+
+            const mat = new THREE.PointsMaterial({
+                size: size, map: textures[type],
+                transparent: true, opacity: 0.8, 
+                blending: THREE.AdditiveBlending, 
+                depthWrite: false, sizeAttenuation: true,
+                alphaTest: 0.1
+            });
+
+            const points = new THREE.Points(geo, mat);
+            scene.add(points);
+            return points;
+        }
+
+        function createPhotos() {
+            // Khung ảnh Cyber
+            const geo = new THREE.PlaneGeometry(1, 1);
+            const borderGeo = new THREE.PlaneGeometry(1.05, 1.05); 
+            const borderMat = new THREE.MeshBasicMaterial({ color: 0x00ff41, side: THREE.DoubleSide, wireframe: true }); 
+
+            photoFiles.forEach((file, i) => {
+                const mat = new MeshBasicMaterial({ side: THREE.DoubleSide });
+                const mesh = new THREE.Mesh(geo, mat);
+                
+                loader.load(file, (tex) => {
+                    mat.map = tex; mat.needsUpdate = true;
+                    mesh.userData.aspectRatio = tex.image.width / tex.image.height;
+                });
+
+                const border = new THREE.Mesh(borderGeo, borderMat);
+                border.position.z = -0.01;
+                
+                // Hiệu ứng màn hình scan
+                const scanLineGeo = new THREE.PlaneGeometry(1, 0.05);
+                const scanLineMat = new THREE.MeshBasicMaterial({ color: 0x00f3ff, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending });
+                const scanLine = new THREE.Mesh(scanLineGeo, scanLineMat);
+                scanLine.position.z = 0.02;
+                mesh.add(scanLine);
+                mesh.userData.scanLine = scanLine;
+
+                mesh.add(border);
+                mesh.visible = false; mesh.scale.set(0,0,0);
+                scene.add(mesh);
+                photoMeshes.push(mesh);
+            });
+        }
+
+        function createSubtitle() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 1024; canvas.height = 128;
+            const ctx = canvas.getContext('2d');
+            ctx.font = '700 40px "Share Tech Mono", monospace';
+            ctx.fillStyle = '#00ff41'; ctx.textAlign = 'center';
+            ctx.shadowColor = "#00f3ff"; ctx.shadowBlur = 20; 
+            ctx.fillText(">> SYSTEM READY: UPLOAD COMPLETE <<", 512, 80);
+            
+            const tex = new THREE.CanvasTexture(canvas);
+            const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+            subtitleMesh = new THREE.Mesh(new THREE.PlaneGeometry(65, 8), mat);
+            subtitleMesh.position.set(0, -45, 0); // Hạ thấp xuống một chút để tránh logo
+            scene.add(subtitleMesh);
+        }
+
+        function updateParticleGroup(group, targetState, speed, handRotY, time) {
+            if(!group) return;
+            const positions = group.geometry.attributes.position.array;
+            const targetKey = (targetState === 'TEXT') ? 'text' : 'explode';
+            const targets = group.geometry.userData[(targetState === 'PHOTO') ? 'explode' : targetKey];
+
+            for(let i=0; i<positions.length; i++) {
+                let t = targets[i];
+                // Hiệu ứng glitch nhẹ
+                if (Math.random() < 0.001) t += (Math.random() - 0.5) * 5; 
+                positions[i] += (t - positions[i]) * speed;
+            }
+            group.geometry.attributes.position.needsUpdate = true;
+            
+            if (targetState === 'TEXT') {
+                group.rotation.y = Math.sin(time * 0.2) * 0.1 + (handRotY * 0.2);
+                group.scale.set(1, 1, 1); 
+            } else {
+                // Xoay đám mây dữ liệu
+                group.rotation.y += 0.002;
+            }
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const time = Date.now() * 0.001;
+            const speed = 0.08; 
+            const targetHandRotY = (handX - 0.5) * 2;
+
+            updateParticleGroup(group1, state, speed, targetHandRotY, time);
+            updateParticleGroup(group2, state, speed, targetHandRotY, time); 
+            updateParticleGroup(group3, state, speed, targetHandRotY, time);
+
+            if (state === 'TEXT') {
+                subtitleMesh.visible = true;
+                photoMeshes.forEach(m => { m.scale.lerp(new THREE.Vector3(0,0,0), 0.1); m.visible = false; });
+            } else if (state === 'EXPLODE') {
+                subtitleMesh.visible = false;
+                
+                // Xếp 10 ảnh thành vòng tròn (Cylinder)
+                const angleStep = (Math.PI * 2) / photoMeshes.length;
+                let bestIdx = 0; let maxZ = -999;
+
+                photoMeshes.forEach((mesh, i) => {
+                    mesh.visible = true;
+                    // Xoay vòng quanh
+                    const angle = i * angleStep + time * 0.2; 
+                    const radius = CONFIG.photoOrbitRadius;
+                    
+                    const x = Math.sin(angle) * radius;
+                    const z = Math.cos(angle) * radius;
+                    const y = Math.sin(angle * 2 + time) * 10; // Lượn sóng nhẹ
+
+                    mesh.position.lerp(new THREE.Vector3(x, y, z), 0.05);
+                    mesh.lookAt(0, 0, 0); // Nhìn vào tâm
+                    mesh.rotation.y += Math.PI; // Lật lại cho đúng mặt
+
+                    // Xác định ảnh gần nhất (để zoom khi vào chế độ PHOTO)
+                    if (z > maxZ) { maxZ = z; bestIdx = i; }
+                    
+                    const distScale = 5;
+                    mesh.scale.lerp(new THREE.Vector3(distScale, distScale, 1), 0.1);
+                    
+                    // Hiệu ứng scan line chạy
+                    if(mesh.userData.scanLine) {
+                        mesh.userData.scanLine.position.y = Math.sin(time * 3) * 0.4;
+                    }
+                });
+                selectedIndex = bestIdx;
+
+            } else if (state === 'PHOTO') {
+                photoMeshes.forEach((mesh, i) => {
+                    if (i === selectedIndex) {
+                        // Ảnh được chọn bay ra trước
+                        mesh.position.lerp(new THREE.Vector3(0, 0, 100), 0.08);
+                        mesh.lookAt(camera.position);
+                        
+                        const aspect = mesh.userData.aspectRatio || 1.5;
+                        let maxSize = 25; 
+                        let tW = (aspect > 1) ? maxSize : maxSize * aspect;
+                        let tH = (aspect > 1) ? maxSize / aspect : maxSize;
+                        
+                        mesh.scale.lerp(new THREE.Vector3(tW, tH, 1), 0.08);
+                    } else {
+                        // Các ảnh khác bay ra xa mờ dần
+                        mesh.scale.lerp(new THREE.Vector3(0,0,0), 0.1);
+                    }
+                });
+            }
+            renderer.render(scene, camera);
+        }
+
+        // --- UI & LOGIC ---
+        const mainStatus = document.getElementById('main-status');
+        const subStatus = document.getElementById('sub-status');
+
+        function updateStatusUI(textState, subText) {
+            mainStatus.innerText = textState;
+            subStatus.innerText = subText;
+        }
+
+        function startSystem() {
+            document.getElementById('btnStart').style.display = 'none';
+            // Phát nhạc nếu có: new Audio(MUSIC_URL).play();
+            init3D();
+
+            const video = document.getElementsByClassName('input_video')[0];
+            const canvas = document.getElementById('camera-preview');
+            const ctx = canvas.getContext('2d');
+            
+            let frameCnt = 0;
+            const hands = new Hands({locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`});
+            hands.setOptions({ maxNumHands: 1, modelComplexity: 0, minDetectionConfidence: 0.5, minTrackingConfidence: 0.5 });
+
+            hands.onResults(results => {
+                ctx.clearRect(0,0,160,120); 
+                // Vẽ camera hiệu ứng Matrix
+                ctx.drawImage(results.image, 0, 0, 160, 120);
+                
+                // Vẽ lưới xanh lên camera
+                ctx.strokeStyle = "rgba(0, 255, 65, 0.5)"; ctx.lineWidth = 1;
+                ctx.beginPath(); ctx.moveTo(80,0); ctx.lineTo(80,120); ctx.moveTo(0,60); ctx.lineTo(160,60); ctx.stroke();
+
+                if(results.multiHandLandmarks.length > 0) {
+                    const lm = results.multiHandLandmarks[0];
+                    handX = lm[9].x; 
+                    const tips = [8,12,16,20]; const wrist = lm[0];
+                    let openDist = 0; tips.forEach(i => openDist += Math.hypot(lm[i].x-wrist.x, lm[i].y-wrist.y));
+                    const avgDist = openDist / 4;
+                    const pinchDist = Math.hypot(lm[4].x-lm[8].x, lm[4].y-lm[8].y);
+
+                    if (avgDist < 0.2) { 
+                        state = 'TEXT'; updateStatusUI("RECOMPILING...", "[ SYSTEM ENCRYPTED ]");
+                    } else if (pinchDist < 0.05) {
+                        state = 'PHOTO'; updateStatusUI("ACCESS GRANTED", "[ VIEWING FILE: " + selectedIndex + " ]");
+                    } else {
+                        state = 'EXPLODE'; updateStatusUI("DATA STREAM", "[ DECRYPTING... ]");
+                    }
+                } else {
+                    state = 'TEXT'; updateStatusUI("WAITING INPUT", "[ PLEASE SCAN HAND ]");
+                    handX = 0.5; 
+                }
+            });
+
+            const cameraUtils = new Camera(video, {
+                onFrame: async () => {
+                    frameCnt++; if(frameCnt%2 !== 0) return; 
+                    await hands.send({image: video});
+                }, width: 320, height: 240
+            });
+            cameraUtils.start();
+        }
+
+        window.onload = () => {
+            const btn = document.getElementById('btnStart');
+            // GỌI HÀM XỬ LÝ ẢNH
+            generatePointsFromImage(() => {
+                btn.innerText = ">> EXECUTE SYSTEM <<";
+                btn.disabled = false;
+            });
+        };
+
+        window.addEventListener('resize', () => {
+            if(camera) { camera.aspect = window.innerWidth/window.innerHeight; camera.updateProjectionMatrix(); renderer.setSize(window.innerWidth, window.innerHeight); }
+        });
+    </script>
+</body>
+</html>
